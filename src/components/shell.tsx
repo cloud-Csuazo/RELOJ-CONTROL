@@ -1,19 +1,19 @@
 import Link from 'next/link';
-import { Building2, ChevronDown, LogOut, ShieldCheck, LayoutDashboard, Users, Clock3, MessageSquare, FolderKanban, Wallet, FileText, BarChart3, Settings, UserRound } from 'lucide-react';
+import { Building2, ChevronDown, LogOut, ShieldCheck, LayoutDashboard, Users, Clock3, Inbox, FolderKanban, Wallet, FileText, Settings, UserRound, Timer, ListChecks, CalendarCheck } from 'lucide-react';
 import { Brand } from './ui';
 import { logout } from '@/modules/identity/actions';
 import type { Company, Membership, Profile } from '@/shared/types';
 import type { ReactNode } from 'react';
 
 const adminLinks = [
-  ['','Dashboard',LayoutDashboard], ['trabajadores','Trabajadores',Users], ['asistencia','Asistencia',Clock3],
-  ['novedades','Novedades',MessageSquare], ['proyectos','Proyectos',FolderKanban], ['remuneraciones','Remuneraciones',Wallet],
-  ['liquidaciones','Liquidaciones',FileText], ['reportes','Reportes',BarChart3], ['administracion','Administración',Settings]
+  ['','Inicio',LayoutDashboard], ['trabajadores','Trabajadores',Users], ['asistencia','Asistencia',Clock3],
+  ['horas-extra','Horas extra',Timer], ['solicitudes','Solicitudes',Inbox], ['proyectos','Proyectos',FolderKanban],
+  ['remuneraciones','Cierre del mes',CalendarCheck], ['administracion','Administración',Settings]
 ] as const;
-const workerLinks = [['','Inicio',LayoutDashboard],['jornada','Mi jornada',Clock3],['novedades','Mis novedades',MessageSquare],['remuneracion','Mi remuneración',Wallet],['documentos','Documentos',FileText],['perfil','Perfil',UserRound]] as const;
+const workerLinks = [['','Inicio',LayoutDashboard],['jornada','Mi asistencia',Clock3],['horas-extra','Mis horas extra',Timer],['solicitudes','Solicitudes',Inbox],['remuneracion','Mi sueldo',Wallet],['mi-mes','Mi mes',ListChecks],['documentos','Documentos',FileText],['perfil','Perfil',UserRound]] as const;
 export function Shell({ company, membership, profile, section, children }: { company: Company; membership: Membership; profile: Profile|null; section: string; children: ReactNode }) {
   const worker = membership.role_code === 'EMPLOYEE';
-  const links = worker ? workerLinks : membership.role_code === 'SUPERVISOR' ? adminLinks.filter(x => ['','asistencia','novedades','proyectos'].includes(x[0])) : adminLinks;
+  const links = worker ? workerLinks : membership.role_code === 'SUPERVISOR' ? adminLinks.filter(x => ['','asistencia','horas-extra','solicitudes','proyectos'].includes(x[0])) : adminLinks;
   const name = profile?.display_name ?? 'Mi cuenta';
   return <div className={`app-shell ${worker ? 'worker-shell' : ''}`}>
     <a href="#contenido" className="skip-link">Saltar al contenido</a>

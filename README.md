@@ -1,6 +1,6 @@
 # RELOJ-CONTROL
 
-Fundaciones de una aplicación multiempresa para SUACOF Solutions SpA y CLOUD 9 SpA. Nombre visual provisional: Nexo Laboral. Personas, proyectos y asistencia disponibles en desarrollo. Novedades en validación; remuneraciones y liquidaciones continúan en construcción. Consulta docs/AVANCE-DESARROLLO.md.
+Fundaciones de una aplicación multiempresa para SUACOF Solutions SpA y CLOUD 9 SpA. Nombre visual provisional: Nexo Laboral. Personas, proyectos y asistencia disponibles en desarrollo. Asistencia mensual, horas extra, solicitudes, sueldo estimado, Mi mes y Cierre Inteligente con exportación XLSX disponibles en desarrollo; liquidaciones legales definitivas no forman parte del alcance. Consulta docs/AVANCE-DESARROLLO.md.
 
 Next.js, TypeScript, Tailwind, Supabase Auth y PostgreSQL con RLS. Una identidad puede tener distintos roles en empresas diferentes. Cada consulta normal utiliza la sesión del usuario; la clave secreta del servidor se reserva al limitador de intentos y al script explícito de datos ficticios.
 

@@ -54,3 +54,9 @@ export async function visibleCompanyContext(companyId: string) {
   try { return await companyContext(companyId); }
   catch (error) { if (error instanceof AccessDenied) return null; throw error; }
 }
+/** Permisos efectivos del rol en la empresa actual (la base de datos vuelve a verificarlos en cada RPC/RLS). */
+export async function permissionsFor(context: Awaited<ReturnType<typeof companyContext>>) {
+  const { data, error } = await context.client.from('role_permissions').select('permission_code').eq('role_code', context.membership.role_code);
+  if (error) throw new Error('PERMISSIONS_UNAVAILABLE');
+  return new Set((data ?? []).map(p => p.permission_code as string));
+}

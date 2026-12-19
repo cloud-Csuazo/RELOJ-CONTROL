@@ -3,9 +3,33 @@
  */
 import { createServer } from 'node:http';
 import { createHmac, randomUUID } from 'node:crypto';
-import { database, B, U } from '../database/harness';
+import { database, A, B, U, E } from '../database/harness';
 const db=await database();
 await db.query("insert into public.user_company_memberships(company_id,user_id,role_code) values($1,$2,'ADMIN_GLOBAL')",[B,U.global]);
+// Datos ficticios del mes en curso para pruebas de ciclo mensual (sólo memoria, nunca Supabase real).
+{
+  const tz='America/Santiago',today=new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),month=today.slice(0,7);
+  await db.query(`insert into public.employee_contracts(company_id,employee_id,contract_type,job_title,starts_on,weekly_minutes,base_salary,created_by) values($1,$2,'indefinite','Técnico en terreno','2026-01-01',2640,900000,$4),($1,$3,'indefinite','Asistente','2026-01-01',2640,750000,$4)`,[A,E.a,E.colleague,U.global]);
+  await db.query("insert into public.employee_personal_data(employee_id,company_id,rut) values($1,$2,'11111111-1')",[E.a,A]);
+  const period=(await db.query<{id:string}>('insert into public.payroll_periods(company_id,month) values($1,$2) returning id',[A,`${month}-01`])).rows[0].id;
+  const at=(date:string,hm:string)=>new Date(`${date}T${hm}:00-03:00`).toISOString();
+  for(let day=1;;day++){
+    const date=`${month}-${String(day).padStart(2,'0')}`;if(date>=today)break;
+    const wd=new Date(`${date}T12:00:00Z`).getUTCDay();if(wd===0||wd===6||day===9)continue;
+    for(const [employee,user,open] of [[E.a,U.employeeA,false],[E.colleague,U.colleague,day===17]] as const){
+      if(employee===E.colleague&&day>17)continue;
+      const session=(await db.query<{id:string}>(`insert into public.attendance_sessions(company_id,employee_id,state,started_at,ended_at,timezone) values($1,$2,$3,$4,$5,$6) returning id`,[A,employee,open?'WORKING':'FINISHED',at(date,'08:0'+(day%6)),open?null:at(date,day===10?'20:10':'18:05'),tz])).rows[0].id;
+      const events:[string,string][]=open?[['CLOCK_IN','08:01']]:[['CLOCK_IN','08:0'+(day%6)],['BREAK_START','13:00'],['BREAK_END','14:00'],['CLOCK_OUT',day===10?'20:10':'18:05']];
+      for(const [kind,hm] of events)await db.query(`insert into public.attendance_events(company_id,employee_id,session_id,client_id,event_type,timestamp_server,timestamp_device,timezone,sync_status,request_payload,created_by) values($1,$2,$3,gen_random_uuid(),$4,$5,$5,$6,'ONLINE','{}',$7)`,[A,employee,session,kind,at(date,hm),tz,user]);
+    }
+  }
+  const novelty=(values:unknown[])=>db.query(`insert into public.novelties(company_id,employee_id,period_id,kind,status,occurs_on,requested_amount,approved_amount,paid_amount,requested_minutes,approved_minutes,description,reimbursement_channel,created_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,[A,E.a,period,...values]);
+  await novelty(['OVERTIME','APPROVED',`${month}-10`,0,0,0,120,120,'Cierre de mantención programada','PAYROLL',U.employeeA]);
+  await novelty(['OVERTIME','SUBMITTED',`${month}-16`,0,0,0,90,0,'Apoyo en entrega a cliente','PAYROLL',U.employeeA]);
+  await novelty(['ADVANCE','PAID',`${month}-05`,150000,150000,150000,0,0,'Adelanto quincena','PAYROLL',U.employeeA]);
+  await novelty(['REIMBURSEMENT','APPROVED',`${month}-08`,35000,35000,0,0,0,'Peajes visita a obra','PAYROLL',U.employeeA]);
+  await db.query(`insert into public.payroll_items(company_id,employee_id,period_id,kind,amount,description,created_by) values($1,$2,$3,'BONUS',100000,'Bono de cumplimiento',$4)`,[A,E.a,period,U.global]);
+}
 const tokens=new Map<string,string>();
 const refreshTokens=new Map<string,string>();
 const users=Object.fromEntries(Object.entries(U).map(([name,id])=>[id,{id,email:`${name.toLowerCase()}@example.test`,aud:'authenticated',role:'authenticated',app_metadata:{provider:'email'},user_metadata:{},created_at:'2026-01-01T00:00:00Z'}]));
@@ -16,7 +40,7 @@ function session(id:string){
   const refresh=randomUUID();tokens.set(token,id);refreshTokens.set(refresh,id);
   return {access_token:token,refresh_token:refresh,token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:users[id]};
 }
-const tables=new Set(['companies','profiles','user_company_memberships','employees','roles','permissions','role_permissions','audit_logs']);
+const tables=new Set(['companies','profiles','user_company_memberships','employees','roles','permissions','role_permissions','audit_logs','employee_personal_data','cost_centers','projects','project_locations','employee_project_assignments','employee_supervisor_assignments','employee_contracts','attendance_sessions','attendance_events','attendance_corrections','payroll_periods','expense_categories','novelties','novelty_comments','novelty_payments','payroll_items','employee_month_confirmations']);
 function identifier(value:string){if(!/^[a-z_]+$/.test(value))throw new Error('Invalid identifier');return `"${value}"`;}
 let queue:Promise<unknown>=Promise.resolve();
 createServer((request,response)=>{
@@ -43,25 +67,37 @@ createServer((request,response)=>{
       await db.exec(`set local role ${service?'service_role':'authenticated'}`);
       await db.query("select set_config('request.jwt.claim.sub',$1,true)",[user??'']);
       if(url.pathname.startsWith('/rest/v1/rpc/')){
-        const rpc=url.pathname.split('/').at(-1);
-        let sql:string;let args:unknown[];
-        if(rpc==='take_auth_attempt'){sql='select public.take_auth_attempt($1) as result';args=[body.p_bucket];}
-        else if(rpc==='change_membership'){sql='select public.change_membership($1,$2,$3,$4,$5,$6) as result';args=[body.p_company,body.p_membership,body.p_role,body.p_status,body.p_version,body.p_reason];}
-        else if(rpc==='deactivate_company'){sql='select public.deactivate_company($1,$2,$3) as result';args=[body.p_company,body.p_version,body.p_reason];}
-        else throw new Error('Unsupported RPC');
-        const result=await db.query<{result:unknown}>(sql,args);await db.exec('commit');return json(200,result.rows[0].result);
+        const rpc=identifier(url.pathname.split('/').at(-1)??'');
+        if(rpc==='"take_auth_attempt"'&&!service)throw Object.assign(new Error('permission denied'),{code:'42501'});
+        const entries=Object.entries(body as Record<string,unknown>);
+        const args=entries.map(([,v])=>v!==null&&typeof v==='object'?JSON.stringify(v):v);
+        const result=await db.query<{result:unknown}>(`select public.${rpc}(${entries.map(([k],i)=>`${identifier(k)}=>$${i+1}`).join(',')}) as result`,args);await db.exec('commit');return json(200,result.rows[0].result);
       }
       const table=url.pathname.split('/').at(-1)??'';
       if(!tables.has(table))throw new Error('Unsupported table');
-      const columns=(url.searchParams.get('select')??'*').split(',').map(identifier).join(',');
+      const columns=(url.searchParams.get('select')??'*').split(',').map(c=>c==='*'?'*':identifier(c)).join(',');
       const params:unknown[]=[];const where:string[]=[];
-      for(const [field,value]of url.searchParams){if(['select','order','limit'].includes(field))continue;if(!value.startsWith('eq.'))throw new Error('Unsupported filter');params.push(value.slice(3));where.push(`${identifier(field)}=$${params.length}`);}
-      let sql=`select ${columns} from public.${identifier(table)}${where.length?' where '+where.join(' and '):''}`;
-      if(url.searchParams.has('order')){const [field,direction]=url.searchParams.get('order')!.split('.');sql+=` order by ${identifier(field)} ${direction==='desc'?'desc':'asc'}`;}
-      if(url.searchParams.has('limit')){const limit=Number(url.searchParams.get('limit'));if(!Number.isInteger(limit)||limit<1||limit>1000)throw new Error('Invalid limit');sql+=` limit ${limit}`;}
-      const result=await db.query(sql,params);await db.exec('commit');
+      const condition=(field:string,expression:string)=>{const dot=expression.indexOf('.'),op=expression.slice(0,dot),value=expression.slice(dot+1),column=identifier(field);
+        const bind=(v:unknown)=>{params.push(v);return `$${params.length}`;};
+        switch(op){case 'eq':return `${column}=${bind(value)}`;case 'neq':return `${column}<>${bind(value)}`;case 'gte':return `${column}>=${bind(value)}`;case 'gt':return `${column}>${bind(value)}`;case 'lte':return `${column}<=${bind(value)}`;case 'lt':return `${column}<${bind(value)}`;
+          case 'ilike':return `${column}::text ilike ${bind(value.replaceAll('*','%'))}`;case 'is':if(value!=='null')throw new Error('Unsupported filter');return `${column} is null`;
+          case 'in':{const items=value.replace(/^\(|\)$/g,'').split(',').map(v=>v.replace(/^"|"$/g,''));return items.length?`${column}::text in (${items.map(bind).join(',')})`:'false';}
+          default:throw new Error('Unsupported filter');}};
+      for(const [field,value]of url.searchParams){if(['select','order','limit','offset'].includes(field))continue;
+        if(field==='or'){where.push('('+value.replace(/^\(|\)$/g,'').split(',').map(part=>{const dot=part.indexOf('.');return condition(part.slice(0,dot),part.slice(dot+1));}).join(' or ')+')');continue;}
+        where.push(condition(field,value));}
+      const from=` from public.${identifier(table)}${where.length?' where '+where.join(' and '):''}`;
+      let sql=`select ${columns}${from}`;
+      if(url.searchParams.has('order'))sql+=' order by '+url.searchParams.get('order')!.split(',').map(o=>{const [field,direction]=o.split('.');return `${identifier(field)} ${direction==='desc'?'desc':'asc'}`;}).join(',');
+      const limit=Number(url.searchParams.get('limit')??1000),offset=Number(url.searchParams.get('offset')??0);
+      if(!Number.isInteger(limit)||limit<1||limit>1000||!Number.isInteger(offset)||offset<0)throw new Error('Invalid range');
+      sql+=` limit ${limit} offset ${offset}`;
+      const counted=(request.headers.prefer??'').includes('count=exact')?Number((await db.query<{n:number}>(`select count(*)::int as n${from}`,params)).rows[0].n):null;
+      const result=request.method==='HEAD'?{rows:[]}:await db.query(sql,params);await db.exec('commit');
+      const range=counted===null?{}:{'Content-Range':`${offset}-${offset+Math.max(0,result.rows.length-1)}/${counted}`};
+      if(request.method==='HEAD'){response.writeHead(200,{'Content-Type':'application/json',...range});return response.end();}
       if(request.headers.accept?.includes('application/vnd.pgrst.object+json'))return result.rows.length===1?json(200,result.rows[0]):json(406,{code:'PGRST116',details:`The result contains ${result.rows.length} rows`,message:'JSON object requested, multiple (or no) rows returned'});
-      return json(200,result.rows);
+      response.writeHead(200,{'Content-Type':'application/json',...range});return response.end(JSON.stringify(result.rows));
     }catch(error){await db.exec('rollback');return json(403,{code:(error as {code?:string}).code??'42501',message:(error as Error).message});}
   };
   queue=queue.then(task,task).catch(()=>{if(!response.headersSent){response.writeHead(500);response.end('{}');}});

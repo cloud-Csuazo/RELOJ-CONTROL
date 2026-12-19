@@ -22,3 +22,11 @@ export function workMilliseconds(events:Pick<EventRow,'event_type'|'timestamp_se
  if(started!==null)total+=Math.max(0,now-started);
  return total;
 }
+/** Convierte fecha y hora locales de la empresa a UTC ISO, respetando horario de verano. */
+export function zonedToUtc(date:string,time:string,timezone:string){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(time))throw new Error('INVALID_LOCAL_TIME');
+ const format=new Intl.DateTimeFormat('en-US',{timeZone:timezone,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ const offset=(t:number)=>{const p=Object.fromEntries(format.formatToParts(new Date(t)).map(x=>[x.type,x.value]));return Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second)-t;};
+ const wall=Date.parse(`${date}T${time}:00Z`);if(!Number.isFinite(wall))throw new Error('INVALID_LOCAL_TIME');
+ let t=wall-offset(wall);t=wall-offset(t);return new Date(t).toISOString();
+}

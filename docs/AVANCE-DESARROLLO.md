@@ -32,3 +32,18 @@ Comprobaciones actuales: 78 pruebas unitarias/SQL aprobadas, 20 pruebas directas
 
 El proyecto sigue siendo de desarrollo: no está desplegado como producción, no es un control de asistencia legalmente certificado y no calcula liquidaciones legales definitivas. Las fases restantes siguen abiertas.
 
+
+# Ciclo mensual — 19 de diciembre de 2026
+
+Migración `202612190008_monthly_cycle.sql` (aplicar sólo esta sobre DEV; no reejecutar el instalador acumulado).
+
+- Trabajador: Inicio con botón principal de jornada, horas de hoy, días del mes, horas extra aprobadas, solicitudes pendientes, estado del mes y sueldo estimado. Menú: Inicio, Mi asistencia, Mis horas extra, Solicitudes, Mi sueldo, Mi mes, Documentos, Perfil.
+- Mi asistencia: lista diaria del mes (completo, incompleto, no registrado, permiso, administrativo).
+- Horas extra: cantidad de horas obligatoria; inicio/término opcionales. Muestra solicitadas, detectadas por asistencia y aprobadas. Administración aprueba directamente desde "Enviada" (total o parcial).
+- "Solicitudes" reemplaza "Novedades" en toda la interfaz; la tabla técnica `novelties` se mantiene. La ruta `/novedades` sigue funcionando.
+- Mi sueldo: estimación determinista (sueldo base proporcional, horas extra aprobadas con recargo configurable, bonos, asignaciones, viáticos y reembolsos por remuneración, adelantos efectivamente pagados, descuentos) con "Explícame este cálculo". No incluye cotizaciones ni impuestos.
+- Mi mes: checklist y "Confirmar mi mes" (`employee_month_confirmations`, reconfirmable mientras el período esté abierto).
+- Administración: Inicio "Qué necesitas hacer"; Asistencia con "+ Agregar asistencia" y registro de salidas olvidadas (`ADMIN_ENTRY`, nunca reemplaza eventos); Cierre del mes con preparación (%), pendientes, inconsistencias por reglas, estimación por trabajador, bonos/descuentos (`payroll_items`, se anulan, no se editan ni borran), cierre/reapertura auditados (`payroll.close`: ADMIN_GLOBAL y COMPANY_ADMIN) y exportación XLSX (REMUNERACIONES, DETALLE, RESUMEN) en `/api/payroll-export`, que admite varias empresas autorizadas.
+- Empresa: `settings` (recargo de horas extra, días laborales, jornada excesiva, día de cierre), `brand_color` y `logo_path` preparados para la personalización SaaS.
+
+Pruebas: 96 unitarias/SQL y 12 de navegador contra el doble de contrato (ahora con filtros, rangos, conteos y RPC genéricas sobre RLS real) aprobadas. Pendiente validar en Supabase DEV con `pnpm test:live` y `pnpm test:e2e:live` después de aplicar la migración.
