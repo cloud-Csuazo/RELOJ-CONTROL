@@ -7,13 +7,13 @@ import type { ReactNode } from 'react';
 
 const adminLinks = [
   ['','Dashboard',LayoutDashboard], ['trabajadores','Trabajadores',Users], ['asistencia','Asistencia',Clock3],
-  ['novedades','Novedades',MessageSquare], ['proyectos','Proyectos',FolderKanban], ['remuneraciones','Remuneraciones',Wallet],
+  ['horas-extras','Horas extras',Clock3], ['novedades','Novedades',MessageSquare], ['proyectos','Proyectos',FolderKanban], ['remuneraciones','Remuneraciones',Wallet],
   ['liquidaciones','Liquidaciones',FileText], ['reportes','Reportes',BarChart3], ['administracion','Administración',Settings]
 ] as const;
-const workerLinks = [['','Inicio',LayoutDashboard],['jornada','Mi jornada',Clock3],['novedades','Mis novedades',MessageSquare],['remuneracion','Mi remuneración',Wallet],['documentos','Documentos',FileText],['perfil','Perfil',UserRound]] as const;
+const workerLinks = [['','Inicio',LayoutDashboard],['jornada','Mi jornada',Clock3],['horas-extras','Horas extras',Clock3],['novedades','Mis novedades',MessageSquare],['remuneracion','Mi remuneración',Wallet],['documentos','Documentos',FileText],['perfil','Perfil',UserRound]] as const;
 export function Shell({ company, membership, profile, section, children }: { company: Company; membership: Membership; profile: Profile|null; section: string; children: ReactNode }) {
   const worker = membership.role_code === 'EMPLOYEE';
-  const links = worker ? workerLinks : membership.role_code === 'SUPERVISOR' ? adminLinks.filter(x => ['','asistencia','novedades','proyectos'].includes(x[0])) : adminLinks;
+  const links = worker ? workerLinks : membership.role_code === 'SUPERVISOR' ? adminLinks.filter(x => ['','asistencia','horas-extras','novedades','proyectos'].includes(x[0])) : adminLinks;
   const name = profile?.display_name ?? 'Mi cuenta';
   return <div className={`app-shell ${worker ? 'worker-shell' : ''}`}>
     <a href="#contenido" className="skip-link">Saltar al contenido</a>
